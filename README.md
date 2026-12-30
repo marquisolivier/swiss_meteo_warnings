@@ -16,6 +16,30 @@ Platform | Description
 `sensor` | Show info from Swiss Meteo Warnings API.
 `switch` | Switch something `True` or `False`.
 
+## Sensor attributes
+
+Each sensor has the warning level (0-5) as its state. MeteoSwiss also announces
+warnings days in advance, so the level alone does not tell whether a warning
+applies now. The attributes provide the validity:
+
+Attribute | Description
+-- | --
+`valid_from` | Start of the warning (ISO 8601, UTC), empty if not provided
+`valid_to` | End of the warning (ISO 8601, UTC), empty if not provided
+`outlook` | `true` if MeteoSwiss marks the warning as an outlook
+`warnings` | All warnings of this type, each with `level`, `valid_from`, `valid_to`, `outlook`
+
+Example: true only while a wind warning of level 3 or higher is valid.
+
+```yaml
+{% set warnings = state_attr('sensor.swiss_meteo_warnings_6005_wind', 'warnings') or [] %}
+{{ warnings
+   | selectattr('level', 'ge', 3)
+   | selectattr('valid_from', 'string')
+   | selectattr('valid_from', 'le', utcnow().isoformat())
+   | list | count > 0 }}
+```
+
 ## Installation
 
 1. Using the tool of choice open the directory (folder) for your HA configuration (where you find `configuration.yaml`).

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorEntity,
@@ -87,6 +89,23 @@ SENSOR_TYPES: list[SwissMeteoWarningsEntityDescription] = [
 ]
 
 
+def _as_isoformat(value: datetime) -> str | None:
+    """Format a validity timestamp (naive UTC), None if the API sent none."""
+    if value in (datetime.min, datetime.max):
+        return None
+    return value.replace(tzinfo=timezone.utc).isoformat()
+
+
+def _warning_attributes(warning: SwissMeteoWarning) -> dict[str, Any]:
+    """Return the state attributes describing a single warning."""
+    return {
+        "level": int(warning.level),
+        "valid_from": _as_isoformat(warning.valid_from),
+        "valid_to": _as_isoformat(warning.valid_to),
+        "outlook": warning.outlook,
+    }
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config: ConfigEntry,
@@ -123,6 +142,26 @@ class SwissMeteoWarningSensor(CoordinatorEntity, SensorEntity):
 
         #self._attr_device_info = coordinator.client.post_code
         self._attr_unique_id = f"{coordinator.client.post_code}_{description.key.name}"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return validity of the warnings of this type.
+
+        valid_from, valid_to and outlook belong to the warning the state is
+        taken from, "warnings" lists all warnings of this type.
+        """
+        warnings = [
+            _warning_attributes(warning)
+            for warning in self.coordinator.data or []
+            if warning.type is self.entity_description.key
+        ]
+        current = warnings[0] if warnings else {}
+        return {
+            "valid_from": current.get("valid_from"),
+            "valid_to": current.get("valid_to"),
+            "outlook": current.get("outlook"),
+            "warnings": warnings,
+        }
 
     @callback
     def _handle_coordinator_update(self) -> None:
